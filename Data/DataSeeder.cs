@@ -6,9 +6,9 @@ namespace Gestao_FDC.Data;
 
 public static class DataSeeder
 {
-    public static void Seed(AppDbContext context)
+    public static void Seed(AppDbContext context, string? adminPassword)
     {
-        SeedDefaultAdmin(context);
+        SeedDefaultAdmin(context, adminPassword);
 
         if (context.Categories.Any()) return;
 
@@ -49,11 +49,16 @@ public static class DataSeeder
         }
     }
 
-    private static void SeedDefaultAdmin(AppDbContext context)
+    private static void SeedDefaultAdmin(AppDbContext context, string? adminPassword)
     {
         if (context.Users.Any())
         {
             return;
+        }
+
+        if (string.IsNullOrWhiteSpace(adminPassword))
+        {
+            throw new InvalidOperationException("Configure Admin__Password para criar o primeiro administrador.");
         }
 
         var admin = new User
@@ -65,7 +70,7 @@ public static class DataSeeder
         };
 
         var passwordHasher = new PasswordHasher<User>();
-        admin.PasswordHash = passwordHasher.HashPassword(admin, "Admin@123");
+        admin.PasswordHash = passwordHasher.HashPassword(admin, adminPassword);
 
         context.Users.Add(admin);
         context.SaveChanges();

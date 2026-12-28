@@ -8,7 +8,7 @@ namespace Gestao_FDC.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[AllowAnonymous]
+[Authorize]
 public class InventoryController : ControllerBase
 {
     private readonly IRepository<InventoryItem> _repository;

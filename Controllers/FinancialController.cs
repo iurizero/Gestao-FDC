@@ -8,7 +8,7 @@ namespace Gestao_FDC.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[AllowAnonymous]
+[Authorize(Roles = "Admin")]
 public class FinancialController : ControllerBase
 {
     private readonly IFinancialService _financialService;

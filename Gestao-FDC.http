@@ -12,10 +12,12 @@ Content-Type: application/json
 
 ### Listar categorias
 GET {{Gestao_FDC_HostAddress}}/api/categories
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### Listar produtos
 GET {{Gestao_FDC_HostAddress}}/api/products
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### Criar cliente

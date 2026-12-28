@@ -30,7 +30,8 @@ Gestao-FDC
 - `AuthController` recebe login e devolve JWT.
 - `AuthService` valida senha com `PasswordHasher`, monta claims e gera token.
 - `UsersController` permite criar usuarios autenticados como administrador.
-- O seed inicial cria um usuario padrao:
+- Toda rota exige token, menos `POST /api/auth/login`. Financeiro e usuarios sao so para `Admin`.
+- Em desenvolvimento, o seed cria um usuario padrao:
 
 ```text
 usuario: admin
@@ -161,7 +162,10 @@ Casos cobertos:
 - criacao de pedido com baixa de estoque e receita automatica
 - criacao de receita ao entregar pedido de mesa
 - pedido sem estoque suficiente nao altera estoque nem financeiro
-- login com senha errada e acesso a `/api/users` sem token
+- login com senha errada
+- todas as rotas recusam acesso sem token ou com token assinado por outra chave
+- atendente nao acessa financeiro nem usuarios
+- a API nao inicia em producao sem chave propria
 - criacao de pedido pela API, com estoque e receita conferidos
 
 Execute com:
@@ -198,6 +202,17 @@ Endpoints usuais:
 - API: `http://localhost:8080`
 - Swagger: `http://localhost:8080/swagger`
 
+### Configuracao fora do desenvolvimento
+
+A API nao inicia sem estas variaveis de ambiente:
+
+| Variavel | Uso |
+| --- | --- |
+| `Jwt__Key` | assina os tokens, minimo de 32 caracteres (`openssl rand -hex 32`) |
+| `Admin__Password` | senha do primeiro administrador, usada so quando o banco esta vazio |
+
+Em desenvolvimento a chave e gerada a cada execucao, entao os logins expiram quando a API reinicia.
+
 ## 8. Observacoes de implementacao
 
 ### Por que usar DTO no lugar da entidade direto no controller?
@@ -224,4 +239,4 @@ Porque calculos de resumo, receita diaria e saldo pertencem a regra de negocio. 
 - ampliar os testes de integracao para os demais controllers
 - versionar melhor DTOs de resposta
 - substituir o `Repository<T>` por repositorios especializados onde houver consulta mais complexa
-- configurar segredo JWT por variavel de ambiente em producao
+- limitar tentativas de login

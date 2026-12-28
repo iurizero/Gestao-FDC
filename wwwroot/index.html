@@ -14,6 +14,20 @@
 </head>
 <body class="bg-gray-100 text-gray-900 font-sans">
     <div id="app" class="flex flex-col h-screen overflow-hidden">
+        <!-- LOGIN -->
+        <main v-if="!session" class="flex-1 flex items-center justify-center p-4">
+            <form @submit.prevent="login" class="bg-white rounded-2xl shadow-sm w-full max-w-sm p-8">
+                <h1 class="text-xl font-bold flex items-center gap-2 text-red-600 mb-6"><i class="fas fa-utensils"></i> Gestão FDC</h1>
+                <label for="username" class="block text-sm font-bold mb-1">Usuário</label>
+                <input v-model="formLogin.username" id="username" type="text" autocomplete="username" class="w-full border rounded-lg p-2 mb-4" required>
+                <label for="password" class="block text-sm font-bold mb-1">Senha</label>
+                <input v-model="formLogin.password" id="password" type="password" autocomplete="current-password" class="w-full border rounded-lg p-2" required>
+                <p v-if="loginError" role="alert" class="text-red-600 text-sm mt-3">{{ loginError }}</p>
+                <button type="submit" :disabled="loggingIn" class="w-full mt-6 bg-red-600 text-white py-3 rounded-xl font-bold hover:bg-red-700 transition disabled:opacity-50">{{ loggingIn ? 'Entrando...' : 'Entrar' }}</button>
+            </form>
+        </main>
+
+        <template v-else>
         <!-- Sidebar/Navbar (Desktop) -->
         <header class="bg-red-600 text-white p-4 shadow-md flex justify-between items-center z-10">
             <h1 class="text-xl font-bold flex items-center gap-2">
@@ -25,10 +39,11 @@
                 <a @click="currentTab = 'pedidos'" :class="tabClass('pedidos')"><i class="fas fa-list-check"></i> Pedidos</a>
                 <a @click="currentTab = 'cardapio'" :class="tabClass('cardapio')"><i class="fas fa-book-open"></i> Cardápio</a>
                 <a @click="currentTab = 'estoque'" :class="tabClass('estoque')"><i class="fas fa-boxes-stacked"></i> Estoque</a>
-                <a @click="currentTab = 'financeiro'" :class="tabClass('financeiro')"><i class="fas fa-coins"></i> Financeiro</a>
+                <a v-if="isAdmin" @click="currentTab = 'financeiro'" :class="tabClass('financeiro')"><i class="fas fa-coins"></i> Financeiro</a>
             </nav>
             <div class="flex items-center gap-4">
-                <span class="text-sm hidden sm:inline"><i class="fas fa-user-circle"></i> Admin</span>
+                <span class="text-sm hidden sm:inline"><i class="fas fa-user-circle"></i> {{ session.user.fullName }}</span>
+                <button @click="logout()" class="text-sm font-bold hover:text-red-200 transition"><i class="fas fa-right-from-bracket"></i> Sair</button>
             </div>
         </header>
 
@@ -36,7 +51,7 @@
         <main class="flex-1 overflow-y-auto p-4">
             <!-- DASHBOARD -->
             <section v-if="currentTab === 'dashboard'" class="max-w-6xl mx-auto">
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div v-if="isAdmin" class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                     <div class="bg-white p-6 rounded-xl shadow-sm border-l-4 border-green-500">
                         <p class="text-gray-500 text-sm font-semibold uppercase">Vendas Hoje</p>
                         <h3 class="text-2xl font-bold">R$ {{ summary.totalRevenue.toFixed(2) }}</h3>
@@ -352,6 +367,7 @@
             <a @click="currentTab = 'pedidos'" :class="mobileTabClass('pedidos')"><i class="fas fa-list-check"></i></a>
             <a @click="currentTab = 'cardapio'" :class="mobileTabClass('cardapio')"><i class="fas fa-book-open"></i></a>
         </nav>
+        </template>
     </div>
 
     <script>
@@ -375,14 +391,79 @@
                 const formCategory = reactive({ id: null, name: '', description: '' });
                 const formInventory = reactive({ id: null, name: '', quantity: 0, unit: 'kg', unitCost: 0, minQuantity: 0 });
 
+                // Sessão: o token vale só para esta aba do navegador
+                const readSession = () => {
+                    try {
+                        const saved = JSON.parse(sessionStorage.getItem('session'));
+                        return saved && new Date(saved.expiresAt) > new Date() ? saved : null;
+                    } catch {
+                        return null;
+                    }
+                };
+                const session = ref(readSession());
+                const isAdmin = computed(() => session.value?.user.role === 1);
+                const formLogin = reactive({ username: '', password: '' });
+                const loginError = ref('');
+                const loggingIn = ref(false);
+
+                const logout = (message = '') => {
+                    sessionStorage.removeItem('session');
+                    session.value = null;
+                    activeModal.value = null;
+                    currentTab.value = 'dashboard';
+                    cart.value = [];
+                    products.value = [];
+                    orders.value = [];
+                    inventoryItems.value = [];
+                    summary.value = { totalRevenue: 0, totalExpenses: 0, transactionsCount: 0 };
+                    loginError.value = message;
+                };
+
+                const api = async (url, options = {}) => {
+                    const res = await fetch(url, {
+                        ...options,
+                        headers: { ...options.headers, Authorization: `Bearer ${session.value?.token}` }
+                    });
+                    if (res.status === 401) {
+                        logout('Sua sessão expirou. Entre de novo.');
+                        throw new Error('Sessão expirada');
+                    }
+                    return res;
+                };
+
+                const login = async () => {
+                    loginError.value = '';
+                    loggingIn.value = true;
+                    try {
+                        const res = await fetch('/api/auth/login', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(formLogin)
+                        });
+                        if (!res.ok) {
+                            loginError.value = res.status === 401 ? 'Usuário ou senha incorretos.' : 'Não foi possível entrar. Tente de novo.';
+                            return;
+                        }
+                        session.value = await res.json();
+                        sessionStorage.setItem('session', JSON.stringify(session.value));
+                        Object.assign(formLogin, { username: '', password: '' });
+                        await fetchData();
+                    } catch (e) {
+                        loginError.value = 'Sem conexão com o servidor.';
+                    } finally {
+                        loggingIn.value = false;
+                    }
+                };
+
                 const fetchData = async () => {
+                    if (!session.value) return;
                     try {
                         const [resProd, resCat, resOrders, resSum, resInv] = await Promise.all([
-                            fetch('/api/products').then(r => r.json()),
-                            fetch('/api/categories').then(r => r.json()),
-                            fetch('/api/orders').then(r => r.json()),
-                            fetch('/api/financial/summary').then(r => r.json()),
-                            fetch('/api/inventory').then(r => r.json())
+                            api('/api/products').then(r => r.json()),
+                            api('/api/categories').then(r => r.json()),
+                            api('/api/orders').then(r => r.json()),
+                            isAdmin.value ? api('/api/financial/summary').then(r => r.json()) : summary.value,
+                            api('/api/inventory').then(r => r.json())
                         ]);
                         products.value = resProd;
                         categories.value = [{ id: 0, name: 'Todos' }, ...resCat];
@@ -446,7 +527,7 @@
                     };
 
                     try {
-                        const res = await fetch('/api/orders', {
+                        const res = await api('/api/orders', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify(order)
@@ -508,7 +589,7 @@
                             categoryId: Number(formProduct.categoryId)
                         };
 
-                        const res = await fetch(url, {
+                        const res = await api(url, {
                             method,
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify(data)
@@ -535,7 +616,7 @@
                     try {
                         const method = formCategory.id ? 'PUT' : 'POST';
                         const url = formCategory.id ? `/api/categories/${formCategory.id}` : '/api/categories';
-                        const res = await fetch(url, {
+                        const res = await api(url, {
                             method,
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify(formCategory)
@@ -566,7 +647,7 @@
                             minQuantity: Number(formInventory.minQuantity)
                         };
 
-                        const res = await fetch(url, {
+                        const res = await api(url, {
                             method,
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify(data)
@@ -590,21 +671,21 @@
 
                 const deleteProduct = async (id) => {
                     if (confirm('Excluir este produto?')) {
-                        await fetch(`/api/products/${id}`, { method: 'DELETE' });
+                        await api(`/api/products/${id}`, { method: 'DELETE' });
                         fetchData();
                     }
                 };
 
                 const deleteCategory = async (id) => {
                     if (confirm('Excluir esta categoria? Isso pode afetar produtos vinculados.')) {
-                        await fetch(`/api/categories/${id}`, { method: 'DELETE' });
+                        await api(`/api/categories/${id}`, { method: 'DELETE' });
                         fetchData();
                     }
                 };
 
                 const deleteInventory = async (id) => {
                     if (confirm('Excluir este insumo?')) {
-                        await fetch(`/api/inventory/${id}`, { method: 'DELETE' });
+                        await api(`/api/inventory/${id}`, { method: 'DELETE' });
                         fetchData();
                     }
                 };
@@ -625,6 +706,7 @@
                 const mobileTabClass = (tab) => `flex-1 text-center py-2 ${currentTab.value === tab ? 'text-red-600' : 'text-gray-400'}`;
 
                 return {
+                    session, isAdmin, formLogin, loginError, loggingIn, login, logout,
                     currentTab, categories, products, inventoryItems, orders, summary, selectedCategory,
                     filteredProducts, cart, cartTotal, lowStockItems, addToCart, removeFromCart,
                     finishOrder, getStatusLabel, getOrderTypeLabel, statusBadge,

@@ -1,9 +1,11 @@
+using System.Security.Cryptography;
 using System.Text;
 using Gestao_FDC.Configuration;
 using Gestao_FDC.Data;
 using Gestao_FDC.Interfaces;
 using Gestao_FDC.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
@@ -19,6 +21,19 @@ builder.Services.Configure<BusinessSettings>(
 var jwtSettings = builder.Configuration
     .GetSection(JwtSettings.SectionName)
     .Get<JwtSettings>() ?? new JwtSettings();
+
+if (string.IsNullOrWhiteSpace(jwtSettings.Key) && builder.Environment.IsDevelopment())
+{
+    // Em desenvolvimento, uma chave nova a cada execução dispensa segredo no repositório
+    jwtSettings.Key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+}
+
+if (Encoding.UTF8.GetByteCount(jwtSettings.Key) < 32)
+{
+    throw new InvalidOperationException("Configure Jwt__Key com pelo menos 32 caracteres.");
+}
+
+builder.Services.PostConfigure<JwtSettings>(options => options.Key = jwtSettings.Key);
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
@@ -95,7 +110,9 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddAuthorization();
+// Toda rota exige login, a menos que declare [AllowAnonymous]
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
 builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
@@ -108,7 +125,14 @@ using (var scope = app.Services.CreateScope())
     var services = scope.ServiceProvider;
     var context = services.GetRequiredService<AppDbContext>();
     context.Database.Migrate();
-    DataSeeder.Seed(context);
+
+    var adminPassword = app.Configuration["Admin:Password"];
+    if (string.IsNullOrWhiteSpace(adminPassword) && app.Environment.IsDevelopment())
+    {
+        adminPassword = "Admin@123";
+    }
+
+    DataSeeder.Seed(context, adminPassword);
 }
 
 app.UseSwagger();
