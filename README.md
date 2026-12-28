@@ -1,5 +1,7 @@
 # Gestao-FDC
 
+[![CI](https://github.com/iurizero/Gestao-FDC/actions/workflows/ci.yml/badge.svg)](https://github.com/iurizero/Gestao-FDC/actions/workflows/ci.yml)
+
 API ASP.NET Core para gestao de uma lanchonete, com catalogo, clientes, pedidos, estoque, financeiro e autenticacao JWT.
 
 ## 1. Estrutura do projeto
@@ -144,12 +146,13 @@ Bearer SEU_TOKEN
 - `Gestao-FDC.http`: exemplos prontos para VS Code ou Rider
 - `docs/postman/Gestao-FDC.postman_collection.json`: colecao Postman
 
-## 6. Testes unitarios
+## 6. Testes automatizados
 
 Os testes ficam em `Tests/` e usam:
 
 - xUnit
-- SQLite em memoria
+- SQLite em memoria para os testes de servico
+- `WebApplicationFactory` para chamar a API de verdade, com banco temporario
 
 Casos cobertos:
 
@@ -157,12 +160,17 @@ Casos cobertos:
 - bloqueio de cadastro com username duplicado
 - criacao de pedido com baixa de estoque e receita automatica
 - criacao de receita ao entregar pedido de mesa
+- pedido sem estoque suficiente nao altera estoque nem financeiro
+- login com senha errada e acesso a `/api/users` sem token
+- criacao de pedido pela API, com estoque e receita conferidos
 
 Execute com:
 
 ```bash
 dotnet test Gestao-FDC.sln
 ```
+
+O GitHub Actions compila e roda os testes a cada push na `main` e em cada pull request.
 
 ## 7. Como rodar localmente
 
@@ -213,7 +221,7 @@ Porque calculos de resumo, receita diaria e saldo pertencem a regra de negocio. 
 
 ## 9. Proximos passos recomendados
 
-- adicionar testes de integracao para controllers
+- ampliar os testes de integracao para os demais controllers
 - versionar melhor DTOs de resposta
 - substituir o `Repository<T>` por repositorios especializados onde houver consulta mais complexa
 - configurar segredo JWT por variavel de ambiente em producao

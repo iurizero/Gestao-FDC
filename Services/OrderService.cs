@@ -96,6 +96,8 @@ public class OrderService : IOrderService
             order.OrderDate = DateTime.UtcNow; // Usar UtcNow para consistência
 
             await _context.Orders.AddAsync(order);
+            // Salva antes para gerar o Id que a transação financeira referencia
+            await _context.SaveChangesAsync();
 
             // Se for pago imediatamente (PDV), cria a transação financeira
             if (order.OrderType != OrderType.Mesa)

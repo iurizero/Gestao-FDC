@@ -93,6 +93,40 @@ public class OrderServiceTests
         Assert.Equal(order.Id, context.FinancialTransactions.Single().OrderId);
     }
 
+    [Fact]
+    public async Task CreateOrderAsync_KeepsStockAndRevenue_WhenStockIsInsufficient()
+    {
+        using var factory = new TestDbContextFactory();
+        int productId;
+
+        await using (var context = factory.CreateContext())
+        {
+            var product = new Product
+            {
+                Name = "Kibe",
+                Price = 6m,
+                Category = new Category { Name = "Salgados" },
+                TrackStock = true,
+                StockQuantity = 1
+            };
+            context.Products.Add(product);
+            await context.SaveChangesAsync();
+            productId = product.Id;
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                CreateService(context).CreateOrderAsync(new CreateOrderRequest
+                {
+                    OrderType = OrderType.Delivery,
+                    Items = [new CreateOrderItemRequest { ProductId = productId, Quantity = 2 }]
+                }));
+        }
+
+        await using var check = factory.CreateContext();
+        Assert.Equal(1, (await check.Products.FindAsync(productId))!.StockQuantity);
+        Assert.Empty(check.Orders);
+        Assert.Empty(check.FinancialTransactions);
+    }
+
     private static OrderService CreateService(AppDbContext context) =>
         new(
             context,
